@@ -90,8 +90,8 @@ function preonset_pac(cfg)
     BANDS.alpha  = [8.0,  12.0];
     BANDS.sigma  = [12.0, 16.0];
     BANDS.beta   = [16.0, 30.0];
-    BANDS.lgamma = [30.0, 60.0];
-    BANDS.hgamma = [60.0, 120.0];
+    BANDS.lgamma = [30.0, 59.0];    % low gamma, below the 60 Hz line frequency
+    BANDS.hgamma = [61.0, 119.0];   % high gamma, between the 60 and 120 Hz line harmonics
     BAND_NAMES   = fieldnames(BANDS);
     N_BANDS      = numel(BAND_NAMES);
 
@@ -505,7 +505,7 @@ function preonset_pac_robustness(cfg)
     MIN_N_PER_CLASS = 5;
     Fs = 256; FILT_ORDER = 2; FILTER_PAD_SEC = 4.0;
     SMOOTH_WIN_SEC = 0.5; SMOOTH_STEP_SEC = 0.05;
-    BANDS = {'delta',[0.5 4]; 'theta',[4 8]; 'alpha',[8 12]; 'sigma',[12 16]; 'beta',[16 30]; 'lgamma',[30 60]; 'hgamma',[60 120]};
+    BANDS = {'delta',[0.5 4]; 'theta',[4 8]; 'alpha',[8 12]; 'sigma',[12 16]; 'beta',[16 30]; 'lgamma',[30 59]; 'hgamma',[61 119]};
     KEY_SCALE = 1e6;
 
     % ---- speed / progress settings (do not affect results) ----
