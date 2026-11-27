@@ -104,6 +104,7 @@ function thalamic_nuclei_pac(cfg)
     assert(~isempty(mfiles), 'No master files found in %s', MASTER_DIR);
 
     key2grp = containers.Map('KeyType','char','ValueType','char');
+    ambKeys = containers.Map('KeyType','char','ValueType','logical');   % keys on >1 nucleus
     for k = 1:numel(mfiles)
         M = load(fullfile(mfiles(k).folder, mfiles(k).name), 'meta','SO_Thal');
         if ~isfield(M,'meta') || isempty(M.meta) || ~isfield(M,'SO_Thal'), continue; end
@@ -117,12 +118,15 @@ function thalamic_nuclei_pac(cfg)
         grp  = string(SO.GroupName);
         for r = 1:height(SO)
             kk = sprintf('%s|%s|%d', subj, sess, TK(r));
-            if ~isKey(key2grp, kk)        % first-occurrence wins
+            if ~isKey(key2grp, kk)
                 key2grp(kk) = char(grp(r));
+            elseif ~strcmp(key2grp(kk), char(grp(r)))
+                ambKeys(kk) = true;       % same trough time in two nuclei: ambiguous
             end
         end
     end
-    fprintf('  map entries: %d\n', key2grp.Count);
+    if ambKeys.Count > 0, remove(key2grp, keys(ambKeys)); end   % ambiguous keys dropped
+    fprintf('  map entries: %d (ambiguous keys dropped: %d)\n', key2grp.Count, ambKeys.Count);
 
     %% =================== POPULATION LOOP ====================================
     csv_rows = {};   % combined CSV rows across ALL populations x stages
@@ -172,6 +176,7 @@ function thalamic_nuclei_pac(cfg)
             if isKey(key2grp, kk), grpCol(i) = string(key2grp(kk)); end
         end
         T.GroupName = grpCol;
+        T.Session = T.Subject + "|" + T.Session;   % recording day = patient + recording
 
         nMatched = sum(T.GroupName ~= "");
         fprintf('  matched %d / %d rows (%.2f%%)\n', nMatched, height(T), 100*nMatched/max(height(T),1));
@@ -435,8 +440,8 @@ function soz_category_pac(cfg)
     catMap.ChannelName = string(catMap.ChannelName);
     catMap.SOZCategory = string(catMap.SOZCategory);
     chan2cat = containers.Map('KeyType','char','ValueType','char');
-    for i = 1:height(catMap)
-        ch = char(catMap.ChannelName(i));
+    for i = 1:height(catMap)   % key = patient + channel (channel names can repeat across patients)
+        ch = char(soz_subject_key(catMap.Subject(i)) + "::" + upper(strip(catMap.ChannelName(i))));
         if ~isKey(chan2cat, ch), chan2cat(ch) = char(catMap.SOZCategory(i)); end
     end
     fprintf('  %d channel->category entries.\n', chan2cat.Count);
@@ -450,6 +455,7 @@ function soz_category_pac(cfg)
     assert(~isempty(mfiles), 'No master files found in %s', MASTER_DIR);
 
     key2chan = containers.Map('KeyType','char','ValueType','char');
+    ambKeys  = containers.Map('KeyType','char','ValueType','logical');   % keys on >1 contact
     for k = 1:numel(mfiles)
         M = load(fullfile(mfiles(k).folder, mfiles(k).name), 'meta','SO_SOZ');
         if ~isfield(M,'meta') || isempty(M.meta) || ~isfield(M,'SO_SOZ'), continue; end
@@ -463,10 +469,12 @@ function soz_category_pac(cfg)
         ch   = string(SO.ChannelName);
         for r = 1:height(SO)
             kk = sprintf('%s|%s|%d', subj, sess, TK(r));
-            if ~isKey(key2chan, kk), key2chan(kk) = char(ch(r)); end
+            if ~isKey(key2chan, kk), key2chan(kk) = char(ch(r));
+            elseif ~strcmp(key2chan(kk), char(ch(r))), ambKeys(kk) = true; end   % ambiguous
         end
     end
-    fprintf('  map entries: %d\n', key2chan.Count);
+    if ambKeys.Count > 0, remove(key2chan, keys(ambKeys)); end   % ambiguous keys dropped
+    fprintf('  map entries: %d (ambiguous keys dropped: %d)\n', key2chan.Count, ambKeys.Count);
 
     %% =================== POPULATION LOOP ====================================
     csv_rows = {};   % combined CSV rows across ALL populations x stages
@@ -514,6 +522,7 @@ function soz_category_pac(cfg)
             if isKey(key2chan, kk), chanCol(i) = string(key2chan(kk)); end
         end
         T.ChannelName = chanCol;
+        T.Session = T.Subject + "|" + T.Session;   % recording day = patient + recording
         nMatched = sum(T.ChannelName ~= "");
         fprintf('  matched %d / %d rows (%.2f%%)\n', nMatched, height(T), 100*nMatched/max(height(T),1));
         T = T(T.ChannelName ~= "", :);
@@ -587,7 +596,7 @@ function soz_category_pac(cfg)
                 R.SOZCategory = strings(height(R),1);
                 nMap=0; nMiss=0;
                 for i = 1:height(R)
-                    ch = char(R.ChannelName(i));
+                    ch = char(soz_subject_key(extractBefore(R.Session(i), "|")) + "::" + upper(R.ChannelName(i)));
                     if isKey(chan2cat, ch)
                         R.SOZCategory(i) = string(chan2cat(ch)); nMap=nMap+1;
                     else
@@ -785,19 +794,20 @@ function pac_statistics(cfg)
     end
 
     %% ======================= 2-4) STRUCTURE LEVEL ==========================
-    % trough-key -> GroupName / ChannelName (first occurrence wins, as in the
-    % Figure 6 scripts); ambiguous keys are counted for transparency.
+    % trough-key -> GroupName / ChannelName; keys shared by more than one
+    % contact (ambiguous) are counted and dropped.
     fprintf('[%s] Step 2/3: building trough-time -> contact maps from master tables ...\n', datestr(now,'HH:MM:SS'));
     [k2g, k2c, nAmbT, nAmbS] = build_key_maps(MASTER_DIR, KEY_SCALE);
     fprintf('[%s]   maps ready (Thal %d keys, SOZ %d keys)\n', datestr(now,'HH:MM:SS'), numel(k2g.keys), numel(k2c.keys));
-    rep{end+1} = sprintf('Trough-key join: ambiguous keys (same trough time on >1 contact) Thal %d, SOZ %d', nAmbT, nAmbS);
+    rep{end+1} = sprintf('Trough-key join: ambiguous keys (same trough time on >1 contact) dropped: Thal %d, SOZ %d', nAmbT, nAmbS);
 
     catFile = ''; for i = 1:numel(CAT_CANDIDATES), if isfile(CAT_CANDIDATES{i}), catFile = CAT_CANDIDATES{i}; break; end, end
     chan2cat = containers.Map('KeyType','char','ValueType','char');
     if ~isempty(catFile)
         cm = readtable(catFile, 'TextType', 'string');
         for i = 1:height(cm)
-            ch = char(cm.ChannelName(i)); if ~isKey(chan2cat, ch), chan2cat(ch) = char(cm.SOZCategory(i)); end
+            ch = char(soz_subject_key(cm.Subject(i)) + "::" + upper(strip(cm.ChannelName(i))));   % patient + channel
+            if ~isKey(chan2cat, ch), chan2cat(ch) = char(cm.SOZCategory(i)); end
         end
         nm = string(cm.ChannelName); [u,~,j] = unique(nm); dup = u(accumarray(j,1) > 1);
         rep{end+1} = sprintf('SOZ category map: %s (%d entries; %d channel names listed more than once)', catFile, height(cm), numel(dup));
@@ -828,7 +838,9 @@ function pac_statistics(cfg)
                 ch = lookup(k2c, keys);
                 % category per UNIQUE channel (a few hundred), then broadcast -
                 % assigning row by row into a table column is extremely slow
-                [uc, ~, jc] = unique(ch);
+                [us, ~, js] = unique(T.Subject); skU = arrayfun(@soz_subject_key, us);
+                ckey = skU(js) + "::" + upper(ch); ckey(ch == "") = "";   % patient + channel
+                [uc, ~, jc] = unique(ckey);
                 ucat = strings(numel(uc), 1);
                 for i = 1:numel(uc)
                     c = char(uc(i)); if isempty(c), continue; end
@@ -960,9 +972,8 @@ function out = lookup(map, keys)
 end
 
 function [k2g, k2c, nAmbT, nAmbS] = build_key_maps(masterDir, scale)
-% trough-key -> GroupName (thalamus) / ChannelName (SOZ); first occurrence
-% wins (as in the Figure 6 scripts). Vectorised; also counts ambiguous keys
-% (same trough time on more than one contact).
+% trough-key -> GroupName (thalamus) / ChannelName (SOZ). Vectorised; keys
+% with the same trough time on more than one contact are counted and dropped.
     mf = dir(fullfile(masterDir, 'session_master_Sub*_*.mat'));
     KT = strings(0,1); VT = strings(0,1); KS = strings(0,1); VS = strings(0,1);
     for k = 1:numel(mf)
@@ -982,10 +993,12 @@ function [k2g, k2c, nAmbT, nAmbS] = build_key_maps(masterDir, scale)
 end
 
 function [m, nAmb] = first_map(K, V)
-    [m.keys, ia] = unique(K, 'stable'); m.vals = V(ia);
     up = unique(K + "#" + V);                         % distinct key-value pairs
-    [~, ~, jj] = unique(extractBefore(up, "#"));
-    nAmb = sum(accumarray(jj, 1) > 1);                % keys mapped to >1 contact
+    [uk, ~, jj] = unique(extractBefore(up, "#"));
+    amb = uk(accumarray(jj, 1) > 1); nAmb = numel(amb);   % keys mapped to >1 contact
+    keep = ~ismember(K, amb);                         % ambiguous keys dropped
+    K = K(keep); V = V(keep);
+    [m.keys, ia] = unique(K, 'stable'); m.vals = V(ia);
 end
 
 function U = build_units(Ts, feats, minN)
