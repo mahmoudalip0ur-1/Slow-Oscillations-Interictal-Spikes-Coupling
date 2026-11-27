@@ -480,7 +480,7 @@ function thalamic_nuclei_coupling(cfg)
                                         if numel(so_times_u)<MIN_SO_PER_UNIT, continue; end
 
                                         so_idx_u   = find(unit_mask);
-                                        trough_amp = abs(double(SO.Trough_Amplitude_uV(so_idx_u)));   % magnitude
+                                        trough_amp = double(SO.Trough_Amplitude_uV(so_idx_u));   % negative-valued
                                         p2p        = double(SO.Peak_to_Peak_uV(so_idx_u));
                                         dur        = double(SO.Duration_sec(so_idx_u));
                                         t_start    = double(SO.Start_Time_sec(so_idx_u));
