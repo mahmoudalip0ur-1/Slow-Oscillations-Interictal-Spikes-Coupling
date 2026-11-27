@@ -10,7 +10,9 @@
 %               replacement, then contact-days within patients): 95% CI of
 %               the peri-event IIS probability and of its excess over the
 %               event-free control, peak value and timing;
-%             * exact patient-level sign-flip test (all 2^6 sign patterns);
+%             * exact two-sided patient-level sign-flip test (all 2^6 sign
+%               patterns) on each patient's excess at the group peak bin;
+%               one-sided max-cluster sign-flip test as a supplementary check;
 %             * leave-one-patient-out peak values;
 %             * units and patients per thalamic nucleus and state.
 %   Part B  SO morphology vs IIS rate (Spearman rho per contact-day):
@@ -107,8 +109,12 @@ function patient_level_coupling(cfg)
                 for u = 1:nS
                     Sm(u, :) = mean(EXC(sq == us(u), :), 1, 'omitnan'); So(u, :) = mean(OBS(sq == us(u), :), 1, 'omitnan');
                 end
+                % exact two-sided sign-flip test on each patient's excess at the group peak bin (Supp. Table S4)
+                iPk = find(pw); iPk = iPk(iE);
+                [pSF, nPos] = signflip_exact_2sided(Sm(:, iPk));
+                % supplementary: one-sided test on the largest positive cluster mass
                 [pClu, cluWin, minP] = signflip_cluster(Sm, centers, ALPHA);
-                SF(end+1, :) = {origin, char(gv), SLBL(s), nS, pClu, cluWin, minP}; %#ok<SAGROW>
+                SF(end+1, :) = {origin, char(gv), SLBL(s), nS, nPos, pSF, pClu, cluWin, minP}; %#ok<SAGROW>
                 % ---- 4) leave one patient out ----
                 for u = 1:nS
                     mm = mean(OBS(sq ~= us(u), :), 1, 'omitnan'); [pv, ii] = max(mm(pw));
@@ -117,8 +123,8 @@ function patient_level_coupling(cfg)
                 % store for figure
                 fld = matlab.lang.makeValidName(char(gv));
                 PLOTS.(fld).(origin).(SLBL(s)) = struct('t', centers, 'm', mO, 'ci', ciO, 'subj', So);
-                fprintf('[%s %s %s] %d contact-days, %d patients | peak %.2f%% [%.2f, %.2f] | patient-level cluster p = %.3f\n', ...
-                    origin, gv, SLBL(s), numel(q), nS, pkO, prctile(bootPk,2.5), prctile(bootPk,97.5), pClu);
+                fprintf('[%s %s %s] %d contact-days, %d patients | peak %.2f%% [%.2f, %.2f] | sign-flip p = %.3f (%d/%d positive), cluster p = %.3f\n', ...
+                    origin, gv, SLBL(s), numel(q), nS, pkO, prctile(bootPk,2.5), prctile(bootPk,97.5), pSF, nPos, nS, pClu);
                 % ---- 5) thalamic nuclei ----
                 if strcmp(origin, 'Thal')
                     nuc = erase(extractBefore(ck(q), "::"), "iEEG");
@@ -141,7 +147,8 @@ function patient_level_coupling(cfg)
     writetable(TS, fullfile(OUT_DIR, 'Bootstrap_Summary.csv'));
     writetable(cell2table(CURV, 'VariableNames', {'Origin','Population','Stage','BinCenter_s','Prob_mean','Prob_CI_lo','Prob_CI_hi', ...
         'Excess_mean','Excess_CI_lo','Excess_CI_hi'}), fullfile(OUT_DIR, 'Bootstrap_Curves.csv'));
-    TF = cell2table(SF, 'VariableNames', {'Origin','Population','Stage','N_Patients','Cluster_P_exact','Cluster_Window','Min_Attainable_P'});
+    TF = cell2table(SF, 'VariableNames', {'Origin','Population','Stage','N_Patients','N_Positive','SignFlip_P_2sided', ...
+        'Cluster_P_exact','Cluster_Window','Min_Attainable_P'});
     writetable(TF, fullfile(OUT_DIR, 'SignFlip_Cluster.csv'));
     writetable(cell2table(LOPO, 'VariableNames', {'Origin','Population','Stage','LeftOutPatient','PeakProb_pct','PeakTime_s'}), ...
         fullfile(OUT_DIR, 'LOPO_Peaks.csv'));
@@ -300,6 +307,15 @@ function s = windows_str(t, mask)
     s = ''; d = diff([0 mask(:)' 0]); a = find(d == 1); b = find(d == -1) - 1;
     for i = 1:numel(a), s = [s sprintf('[%+.3f, %+.3f] ', t(a(i)), t(b(i)))]; end %#ok<AGROW>
     s = strtrim(s); if isempty(s), s = 'none'; end
+end
+
+function [p, nPos] = signflip_exact_2sided(x)
+% exact two-sided patient-level sign-flip test on the mean (all 2^n sign patterns)
+    x = x(isfinite(x)); n = numel(x); nPos = sum(x > 0);
+    if n == 0, p = NaN; return; end
+    signs = dec2bin(0:2^n - 1) - '0'; signs(signs == 0) = -1;
+    nullM = signs * x(:) / n;
+    p = mean(abs(nullM) >= abs(mean(x)) - 1e-12);
 end
 
 function [p, win, minP] = signflip_cluster(Sm, t, alpha)
