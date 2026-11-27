@@ -18,9 +18,9 @@
 %               Hilbert phase), mean vector length and Rayleigh test;
 %             * linear mixed-effects models, Coupling ~ Origin + Stage +
 %               (1|Subject);
-%             * Spearman correlations between SO morphology (|trough| and
-%               peak-to-peak amplitude, up- and down-slope magnitude,
-%               duration) and the IIS rate within +/-1 s of the trough, per
+%             * Spearman correlations between SO morphology (trough and
+%               peak-to-peak amplitude, up- and down-slope, duration;
+%               trough amplitude and down-slope are negative-valued) and the IIS rate within +/-1 s of the trough, per
 %               contact-day (FDR across the five features within a contact;
 %               FDR across contacts is applied in S07).
 %   Part B  SO counts, proportion of SOs near an IIS and excluded by gamma
@@ -497,8 +497,8 @@ function origin_level_coupling(cfg)
 
                                 so_idx_u = find(unit_mask);
 
-                                % amplitudes and slopes as magnitudes: positive rho = larger/steeper SOs with more IIS
-                                trough_amp = abs(double(SO.Trough_Amplitude_uV(so_idx_u)));
+                                % trough amplitude and down-slope are negative-valued: negative rho = larger/steeper SOs with more IIS
+                                trough_amp = double(SO.Trough_Amplitude_uV(so_idx_u));
                                 p2p        = double(SO.Peak_to_Peak_uV(so_idx_u));
                                 dur        = double(SO.Duration_sec(so_idx_u));
                                 t_start    = double(SO.Start_Time_sec(so_idx_u));
@@ -506,7 +506,7 @@ function origin_level_coupling(cfg)
                                 t_peak     = double(SO.Peak_Time_sec(so_idx_u));
 
                                 down_dt    = t_trough - t_start;
-                                down_slope = trough_amp ./ down_dt;   % |trough| / (trough - onset)
+                                down_slope = trough_amp ./ down_dt;   % trough / (trough - onset), negative
 
                                 up_dt      = t_peak - t_trough;
                                 up_slope   = p2p ./ up_dt;
