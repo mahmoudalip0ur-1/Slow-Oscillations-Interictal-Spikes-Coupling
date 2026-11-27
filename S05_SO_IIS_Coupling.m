@@ -18,9 +18,11 @@
 %               Hilbert phase), mean vector length and Rayleigh test;
 %             * linear mixed-effects models, Coupling ~ Origin + Stage +
 %               (1|Subject);
-%             * Spearman correlations between SO morphology (trough and
-%               peak-to-peak amplitude, up- and down-slope, duration) and
-%               the IIS rate within +/-1 s of the trough.
+%             * Spearman correlations between SO morphology (|trough| and
+%               peak-to-peak amplitude, up- and down-slope magnitude,
+%               duration) and the IIS rate within +/-1 s of the trough, per
+%               contact-day (FDR across the five features within a contact;
+%               FDR across contacts is applied in S07).
 %   Part B  SO counts, proportion of SOs near an IIS and excluded by gamma
 %           validation, criterion behaviour in IIS-free SOs (> 3 s from any
 %           IIS), SO density per state and kurtosis-threshold sensitivity.
@@ -495,7 +497,8 @@ function origin_level_coupling(cfg)
 
                                 so_idx_u = find(unit_mask);
 
-                                trough_amp = double(SO.Trough_Amplitude_uV(so_idx_u));
+                                % amplitudes and slopes as magnitudes: positive rho = larger/steeper SOs with more IIS
+                                trough_amp = abs(double(SO.Trough_Amplitude_uV(so_idx_u)));
                                 p2p        = double(SO.Peak_to_Peak_uV(so_idx_u));
                                 dur        = double(SO.Duration_sec(so_idx_u));
                                 t_start    = double(SO.Start_Time_sec(so_idx_u));
@@ -503,7 +506,7 @@ function origin_level_coupling(cfg)
                                 t_peak     = double(SO.Peak_Time_sec(so_idx_u));
 
                                 down_dt    = t_trough - t_start;
-                                down_slope = trough_amp ./ down_dt;
+                                down_slope = trough_amp ./ down_dt;   % |trough| / (trough - onset)
 
                                 up_dt      = t_peak - t_trough;
                                 up_slope   = p2p ./ up_dt;
@@ -548,7 +551,7 @@ function origin_level_coupling(cfg)
                                     'P_TroughAmp_FDR', p_fdr(1), ...
                                     'Rho_PeakToPeak',  rho_vals(2), ...
                                     'P_PeakToPeak',    p_vals(2), ...
-                                    'P_PeakToPeak_FDR',p_fdr(2), ...
+                                    'P_PeakToPeak_FDR', p_fdr(2), ...
                                     'Rho_Duration',    rho_vals(3), ...
                                     'P_Duration',      p_vals(3), ...
                                     'P_Duration_FDR',  p_fdr(3), ...
